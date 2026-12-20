@@ -1,145 +1,5 @@
 [
   {
-    "timestamp": "2026-12-13T14:30:00+00:00",
-    "stations": {
-      "okroglo": {
-        "level_cm": 94.0,
-        "flow_m3s": 25.0,
-        "temp_c": 4.4,
-        "status": "online"
-      },
-      "medno": {
-        "level_cm": null,
-        "flow_m3s": null,
-        "temp_c": null,
-        "status": "offline"
-      },
-      "suha": {
-        "level_cm": 102.0,
-        "flow_m3s": 8.54,
-        "temp_c": 4.7,
-        "status": "online"
-      },
-      "sentjakob": {
-        "level_cm": 270.0,
-        "flow_m3s": 40.5,
-        "temp_c": 4.9,
-        "status": "online"
-      },
-      "kranj_kokra": {
-        "level_cm": 71.0,
-        "flow_m3s": 1.95,
-        "temp_c": 2.3,
-        "status": "online"
-      }
-    }
-  },
-  {
-    "timestamp": "2026-12-13T15:00:00+00:00",
-    "stations": {
-      "okroglo": {
-        "level_cm": 93.0,
-        "flow_m3s": 24.4,
-        "temp_c": 4.4,
-        "status": "online"
-      },
-      "medno": {
-        "level_cm": null,
-        "flow_m3s": null,
-        "temp_c": null,
-        "status": "offline"
-      },
-      "suha": {
-        "level_cm": 102.0,
-        "flow_m3s": 8.54,
-        "temp_c": 4.7,
-        "status": "online"
-      },
-      "sentjakob": {
-        "level_cm": 270.0,
-        "flow_m3s": 40.5,
-        "temp_c": 4.9,
-        "status": "online"
-      },
-      "kranj_kokra": {
-        "level_cm": 69.0,
-        "flow_m3s": 1.64,
-        "temp_c": 2.4,
-        "status": "online"
-      }
-    }
-  },
-  {
-    "timestamp": "2026-12-13T15:30:00+00:00",
-    "stations": {
-      "okroglo": {
-        "level_cm": 93.0,
-        "flow_m3s": 24.4,
-        "temp_c": 4.4,
-        "status": "online"
-      },
-      "medno": {
-        "level_cm": null,
-        "flow_m3s": null,
-        "temp_c": null,
-        "status": "offline"
-      },
-      "suha": {
-        "level_cm": 102.0,
-        "flow_m3s": 8.54,
-        "temp_c": 4.7,
-        "status": "online"
-      },
-      "sentjakob": {
-        "level_cm": 270.0,
-        "flow_m3s": 40.5,
-        "temp_c": 4.9,
-        "status": "online"
-      },
-      "kranj_kokra": {
-        "level_cm": 70.0,
-        "flow_m3s": 1.79,
-        "temp_c": 2.4,
-        "status": "online"
-      }
-    }
-  },
-  {
-    "timestamp": "2026-12-13T16:00:00+00:00",
-    "stations": {
-      "okroglo": {
-        "level_cm": 93.0,
-        "flow_m3s": 24.4,
-        "temp_c": 4.4,
-        "status": "online"
-      },
-      "medno": {
-        "level_cm": null,
-        "flow_m3s": null,
-        "temp_c": null,
-        "status": "offline"
-      },
-      "suha": {
-        "level_cm": 102.0,
-        "flow_m3s": 8.54,
-        "temp_c": 4.8,
-        "status": "online"
-      },
-      "sentjakob": {
-        "level_cm": 270.0,
-        "flow_m3s": 40.5,
-        "temp_c": 4.9,
-        "status": "online"
-      },
-      "kranj_kokra": {
-        "level_cm": 70.0,
-        "flow_m3s": 1.79,
-        "temp_c": 2.5,
-        "status": "online"
-      }
-    }
-  },
-  {
     "timestamp": "2026-12-13T16:30:00+00:00",
     "stations": {
       "okroglo": {
@@ -10879,6 +10739,41 @@
       "kranj_kokra": {
         "level_cm": 191.0,
         "flow_m3s": 51.4,
+        "temp_c": 8.0,
+        "status": "online"
+      }
+    }
+  },
+  {
+    "timestamp": "2026-12-20T16:23:28.266791+00:00",
+    "stations": {
+      "okroglo": {
+        "level_cm": 330.0,
+        "flow_m3s": 385.0,
+        "temp_c": 8.0,
+        "status": "online"
+      },
+      "medno": {
+        "level_cm": null,
+        "flow_m3s": null,
+        "temp_c": null,
+        "status": "offline"
+      },
+      "suha": {
+        "level_cm": 243.0,
+        "flow_m3s": 148.0,
+        "temp_c": 9.0,
+        "status": "online"
+      },
+      "sentjakob": {
+        "level_cm": 589.0,
+        "flow_m3s": 623.0,
+        "temp_c": 7.8,
+        "status": "online"
+      },
+      "kranj_kokra": {
+        "level_cm": 188.0,
+        "flow_m3s": 49.5,
         "temp_c": 8.0,
         "status": "online"
       }
