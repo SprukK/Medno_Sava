@@ -259,6 +259,16 @@
 
     <div class="chart-card">
       <div class="chart-header">
+        <h2 id="t-lvl-title">7-dnevni vodostaj (cm)</h2>
+      </div>
+      <div class="chart-wrap" id="levelWrap">
+        <canvas id="levelChart"></canvas>
+      </div>
+      <div class="zoom-hint" id="t-lvl-note"></div>
+    </div>
+
+    <div class="chart-card">
+      <div class="chart-header">
         <h2 id="t-fc-title">24-urna ocena pretoka v Mednem (m³/s)</h2>
         <span class="subtitle" id="t-fc-meta"></span>
       </div>
@@ -299,6 +309,9 @@
         noTelemetry: "Ni trenutnih podatkov ARSO",
         mednoFallback: "Brez podatkov — spremljajte Okroglo + Suha",
         level: "Vodostaj",
+        lvlTitle: "7-dnevni vodostaj (cm)",
+        lvlNote: "Vsaka postaja meri od svoje ničle — primerjajte gibanje, ne absolutnih vrednosti med postajami.",
+        yLevel: "Vodostaj (cm)",
         histTitle: "7-dnevni pretok (m³/s) v primerjavi s poplavami 4. 8. 2023",
         btnGhosts: "2023 vrhovi",
         zoomDay: "Dnevno (7 dni)",
@@ -337,6 +350,9 @@
         noTelemetry: "No live ARSO telemetry",
         mednoFallback: "Offline — track Okroglo + Suha",
         level: "Level",
+        lvlTitle: "7-Day Water Level (cm)",
+        lvlNote: "Each station measures from its own gauge zero — compare trends, not absolute values between stations.",
+        yLevel: "Water level (cm)",
         histTitle: "7-Day Discharge History (m³/s) vs. August 4, 2023 Flood Benchmarks",
         btnGhosts: "2023 peaks",
         zoomDay: "Day to day (7d)",
@@ -380,6 +396,8 @@
       document.getElementById("t-zoom-30m").textContent = t.zoom30m;
       document.getElementById("t-zoom-hint").textContent = t.zoomHint;
       document.getElementById("t-ref-note").innerHTML = t.refNote;
+      document.getElementById("t-lvl-title").textContent = t.lvlTitle;
+      document.getElementById("t-lvl-note").textContent = t.lvlNote;
       document.getElementById("t-fc-title").textContent = t.fcTitle;
       document.getElementById("t-fc-meta").textContent = t.fcMeta;
       document.getElementById("t-footer").textContent = t.footer;
@@ -582,10 +600,45 @@
           }
         }
       });
+      renderLevelChart(slice, labels);
     }
 
-    (function setupDragScrub() {
-      const wrap = document.getElementById("historyWrap");
+    // [station key, I18N label key, colour] for the water-level chart; follows the same toggles/zoom as the flow chart.
+    const LEVEL_SERIES = [["okroglo", "dsOkroglo", "#38bdf8"], ["suha", "dsSuha", "#a78bfa"], ["sentjakob", "dsSentjakob", "#22c55e"]];
+    let levelChartInst = null;
+
+    function renderLevelChart(slice, labels) {
+      const t = I18N[currentLang];
+      const datasets = LEVEL_SERIES.filter(([key]) => filterState[key]).map(([key, dsKey, color]) => ({
+        label: t[dsKey],
+        data: slice.map(h => h.stations[key]?.level_cm ?? null),
+        borderColor: color,
+        backgroundColor: color,
+        borderWidth: 2,
+        pointRadius: 2,
+        tension: 0.2,
+        spanGaps: true
+      }));
+      if (levelChartInst) levelChartInst.destroy();
+      levelChartInst = new Chart(document.getElementById("levelChart"), {
+        type: "line",
+        data: { labels, datasets },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: false,
+          interaction: { mode: "index", intersect: false },
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { ticks: { color: "#94a3b8", maxTicksLimit: 10 }, grid: { color: "rgba(148,163,184,0.1)" } },
+            y: { title: { display: true, text: t.yLevel, color: "#94a3b8" }, ticks: { color: "#94a3b8" }, grid: { color: "rgba(148,163,184,0.1)" } }
+          }
+        }
+      });
+    }
+
+    ["historyWrap", "levelWrap"].forEach(function setupDragScrub(id) {
+      const wrap = document.getElementById(id);
       let dragging = false;
       let startX = 0;
       let startEndIdx = 0;
@@ -615,7 +668,7 @@
       const stop = () => { dragging = false; wrap.classList.remove("dragging"); };
       wrap.addEventListener("pointerup", stop);
       wrap.addEventListener("pointercancel", stop);
-    })();
+    });
 
     async function renderForecastChart(latest) {
       const t = I18N[currentLang];
