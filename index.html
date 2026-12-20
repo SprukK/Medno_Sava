@@ -196,6 +196,13 @@
       </div>
     </header>
 
+    <nav class="tabs">
+      <button class="tab-btn active" data-tab="main" id="t-tab-main"></button>
+      <button class="tab-btn" data-tab="sava" id="t-tab-sava"></button>
+    </nav>
+
+    <div id="tab-main">
+
     <div class="grid">
       <div class="card">
         <div class="card-title" id="t-card-okroglo">Sava — Okroglo (gorvodno)</div>
@@ -276,6 +283,9 @@
         <canvas id="forecastChart"></canvas>
       </div>
     </div>
+
+    </div>
+    <div id="tab-sava" hidden></div>
 
     <footer id="t-footer"></footer>
   </div>
@@ -410,6 +420,7 @@
       try { localStorage.setItem("sava_lang", lang); } catch (e) {}
       applyText();
       renderAll();
+      if (window.savaRelang) window.savaRelang();
     }
 
     function toggleStation(key) {
@@ -850,5 +861,7 @@
 
     loadDashboard();
   </script>
+  <script>const SAVA_HIGHLIGHT = { node: "medno", label: "Medno" };</script>
+  <script src="sava.js"></script>
 </body>
 </html>
