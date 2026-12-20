@@ -2,9 +2,17 @@ name: Update ARSO Sava Data
 
 on:
   schedule:
-    # Runs every 30 minutes
     - cron: "*/30 * * * *"
-  workflow_dispatch: # Allows manual trigger from the Actions tab
+  workflow_dispatch:
+    inputs:
+      backfill:
+        description: "Backfill last 7 days from ARSO amp tables?"
+        required: false
+        default: "false"
+        type: choice
+        options:
+          - "false"
+          - "true"
 
 permissions:
   contents: write
@@ -21,7 +29,11 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Fetch ARSO hydrological data
+      - name: Backfill 7-day ARSO history (optional)
+        if: ${{ github.event.inputs.backfill == 'true' }}
+        run: python backfill_arso.py
+
+      - name: Fetch latest ARSO snapshot
         run: python fetch_arso.py
 
       - name: Commit updated history.json
