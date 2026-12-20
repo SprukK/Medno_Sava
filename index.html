@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="sl">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Sava @ Medno — Flood & Flow Monitor</title>
+  <title>Sava @ Medno — Spremljanje vodostaja in pretoka</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <style>
     :root {
@@ -38,6 +38,12 @@
     }
     h1 { font-size: 1.5rem; font-weight: 700; }
     .subtitle { color: var(--muted); font-size: 0.9rem; }
+    .header-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
     .status-badge {
       padding: 6px 12px;
       border-radius: 999px;
@@ -45,6 +51,27 @@
       font-weight: 600;
       background: #1e293b;
       border: 1px solid var(--border);
+    }
+    .lang-toggle {
+      display: inline-flex;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      overflow: hidden;
+      background: var(--card);
+    }
+    .lang-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 6px 12px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s;
+    }
+    .lang-btn.active {
+      background: var(--accent);
+      color: #0f172a;
     }
     .grid {
       display: grid;
@@ -100,108 +127,209 @@
   <div class="container">
     <header>
       <div>
-        <h1>Sava River @ Medno — Hydrological Monitor</h1>
-        <div class="subtitle">Official ARSO data · 7-Day History · 24h Inflow Estimate · Aug 4, 2023 Benchmark</div>
+        <h1 id="t-title">Sava @ Medno — Hidrološki nadzor</h1>
+        <div class="subtitle" id="t-subtitle">Uradni podatki ARSO · 7-dnevna zgodovina · 24h ocena · Primerjava s poplavo 4. 8. 2023</div>
       </div>
-      <div class="status-badge" id="lastUpdated">Loading data…</div>
+      <div class="header-controls">
+        <div class="status-badge" id="lastUpdated">Nalaganje podatkov…</div>
+        <div class="lang-toggle" role="group" aria-label="Language switch">
+          <button class="lang-btn" id="btn-sl" onclick="setLang('sl')">SL</button>
+          <button class="lang-btn" id="btn-en" onclick="setLang('en')">EN</button>
+        </div>
+      </div>
     </header>
 
-    <div class="grid" id="stationCards">
-      <div class="card"><div class="card-title">Sava — Okroglo (Upstream)</div><div class="card-value" id="val-okroglo">--</div><div class="card-sub" id="sub-okroglo">Waiting…</div></div>
-      <div class="card"><div class="card-title">Sora — Suha (Tributary)</div><div class="card-value" id="val-suha">--</div><div class="card-sub" id="sub-suha">Waiting…</div></div>
-      <div class="card"><div class="card-title">Sava — Medno (Target)</div><div class="card-value" id="val-medno">--</div><div class="card-sub" id="sub-medno">Waiting…</div></div>
-      <div class="card"><div class="card-title">Sava — Šentjakob (Downstream)</div><div class="card-value" id="val-sentjakob">--</div><div class="card-sub" id="sub-sentjakob">Waiting…</div></div>
+    <div class="grid">
+      <div class="card">
+        <div class="card-title" id="t-card-okroglo">Sava — Okroglo (gorvodno)</div>
+        <div class="card-value" id="val-okroglo">--</div>
+        <div class="card-sub" id="sub-okroglo">--</div>
+      </div>
+      <div class="card">
+        <div class="card-title" id="t-card-suha">Sora — Suha (pritok)</div>
+        <div class="card-value" id="val-suha">--</div>
+        <div class="card-sub" id="sub-suha">--</div>
+      </div>
+      <div class="card">
+        <div class="card-title" id="t-card-medno">Sava — Medno (cilj)</div>
+        <div class="card-value" id="val-medno">--</div>
+        <div class="card-sub" id="sub-medno">--</div>
+      </div>
+      <div class="card">
+        <div class="card-title" id="t-card-sentjakob">Sava — Šentjakob (dolvodno)</div>
+        <div class="card-value" id="val-sentjakob">--</div>
+        <div class="card-sub" id="sub-sentjakob">--</div>
+      </div>
     </div>
 
     <div class="chart-card">
       <div class="chart-header">
-        <h2>7-Day Discharge History (m³/s) vs. August 4, 2023 Flood Benchmarks</h2>
+        <h2 id="t-hist-title">7-dnevni pretok (m³/s) v primerjavi s poplavami 4. 8. 2023</h2>
       </div>
       <div class="chart-wrap">
         <canvas id="historyChart"></canvas>
       </div>
-      <div class="ref-note">
-        <strong>August 4, 2023 Flood Reference:</strong> Combined peak at Medno reached ~<strong>1,850 m³/s</strong> (Okroglo: <strong>743 m³/s</strong>, Sora: ~<strong>950 m³/s</strong>, plus Kokra inflow). Horizontal dashed line marks the <strong>2023 Okroglo peak (743 m³/s)</strong>; toggle datasets in the legend to inspect individual rivers.
-      </div>
+      <div class="ref-note" id="t-ref-note"></div>
     </div>
 
     <div class="chart-card">
       <div class="chart-header">
-        <h2>24-Hour Medno Flow Estimate (m³/s)</h2>
-        <span class="subtitle" id="forecastMeta">Correlated from upstream discharge + Open-Meteo rainfall (Medvode/Škofja Loka)</span>
+        <h2 id="t-fc-title">24-urna ocena pretoka v Mednem (m³/s)</h2>
+        <span class="subtitle" id="t-fc-meta"></span>
       </div>
       <div class="chart-wrap">
         <canvas id="forecastChart"></canvas>
       </div>
     </div>
 
-    <footer>
-      Data sources: ARSO (Agencija RS za okolje) automatic stations via GitHub Actions &amp; Open-Meteo precipitation forecast.
-    </footer>
+    <footer id="t-footer"></footer>
   </div>
 
   <script>
-    const REF_2023 = {
-      okroglo: 743,
-      medno_est: 1850,
-      sora: 950
+    const REF_2023 = { okroglo: 743, medno_est: 1850, sora: 950 };
+
+    const I18N = {
+      sl: {
+        pageTitle: "Sava @ Medno — Spremljanje vodostaja in pretoka",
+        title: "Sava @ Medno — Hidrološki nadzor",
+        subtitle: "Uradni podatki ARSO · 7-dnevna zgodovina · 24h ocena · Primerjava s poplavo 4. 8. 2023",
+        loading: "Nalaganje podatkov…",
+        updated: "Posodobljeno",
+        waiting: "Čakanje na prvi zagon GitHub Actions",
+        cardOkroglo: "Sava — Okroglo (gorvodno)",
+        cardSuha: "Sora — Suha (pritok)",
+        cardMedno: "Sava — Medno (cilj)",
+        cardSentjakob: "Sava — Šentjakob (dolvodno)",
+        offline: "Ni povezave",
+        noTelemetry: "Ni trenutnih podatkov ARSO",
+        mednoFallback: "Brez podatkov — spremljajte Okroglo + Suha",
+        runAction: "Zaženite potek dela v zavihku Actions",
+        level: "Vodostaj",
+        histTitle: "7-dnevni pretok (m³/s) v primerjavi s poplavami 4. 8. 2023",
+        refNote: "<strong>Referenca poplav 4. avgust 2023:</strong> Skupni vrh pretoka v Mednem je dosegel ~<strong>1.850 m³/s</strong> (Okroglo: <strong>743 m³/s</strong>, Sora: ~<strong>950 m³/s</strong> + pritok Kokre). Črtkana rdeča črta označuje <strong>vrh na Okroglem leta 2023 (743 m³/s)</strong>; kliknite legendo za prikaz posameznih rek.",
+        fcTitle: "24-urna ocena pretoka v Mednem (m³/s)",
+        fcMeta: "Ocenjeno iz gorvodnih pretokov + napovedi padavin Open-Meteo (Medvode/Škofja Loka)",
+        footer: "Viri podatkov: samodejne postaje ARSO (Agencija RS za okolje) prek GitHub Actions in napoved padavin Open-Meteo.",
+        dsOkroglo: "Sava @ Okroglo",
+        dsSuha: "Sora @ Suha",
+        dsSentjakob: "Sava @ Šentjakob",
+        dsRef: "Vrh Okroglo 2023 (743 m³/s)",
+        dsEstMedno: "Ocena pretoka Medno (m³/s)",
+        dsRain: "Urne padavine (mm)",
+        yFlow: "Pretok (m³/s)",
+        yRain: "Padavine (mm)",
+        locale: "sl-SI"
+      },
+      en: {
+        pageTitle: "Sava @ Medno — Flood & Flow Monitor",
+        title: "Sava River @ Medno — Hydrological Monitor",
+        subtitle: "Official ARSO data · 7-Day History · 24h Estimate · Aug 4, 2023 Benchmark",
+        loading: "Loading data…",
+        updated: "Updated",
+        waiting: "Waiting for first GitHub Action run",
+        cardOkroglo: "Sava — Okroglo (Upstream)",
+        cardSuha: "Sora — Suha (Tributary)",
+        cardMedno: "Sava — Medno (Target)",
+        cardSentjakob: "Sava — Šentjakob (Downstream)",
+        offline: "Offline",
+        noTelemetry: "No live ARSO telemetry",
+        mednoFallback: "Offline — track Okroglo + Suha",
+        runAction: "Run workflow in Actions tab",
+        level: "Level",
+        histTitle: "7-Day Discharge History (m³/s) vs. August 4, 2023 Flood Benchmarks",
+        refNote: "<strong>August 4, 2023 Flood Reference:</strong> Combined peak at Medno reached ~<strong>1,850 m³/s</strong> (Okroglo: <strong>743 m³/s</strong>, Sora: ~<strong>950 m³/s</strong>, plus Kokra inflow). Dashed red line marks the <strong>2023 Okroglo peak (743 m³/s)</strong>; click legend items to toggle rivers.",
+        fcTitle: "24-Hour Medno Flow Estimate (m³/s)",
+        fcMeta: "Correlated from upstream discharge + Open-Meteo rainfall (Medvode/Škofja Loka)",
+        footer: "Data sources: ARSO (Slovenian Environment Agency) automatic stations via GitHub Actions & Open-Meteo precipitation forecast.",
+        dsOkroglo: "Sava @ Okroglo",
+        dsSuha: "Sora @ Suha",
+        dsSentjakob: "Sava @ Šentjakob",
+        dsRef: "2023 Okroglo Peak (743 m³/s)",
+        dsEstMedno: "Est. Medno Flow (m³/s)",
+        dsRain: "Hourly Rain (mm)",
+        yFlow: "Flow (m³/s)",
+        yRain: "Rain (mm)",
+        locale: "en-GB"
+      }
     };
 
-    function fmtFlow(st) {
-      if (!st || st.flow_m3s == null) return null;
-      return `${st.flow_m3s.toFixed(0)} m³/s`;
+    let currentLang = localStorage.getItem("sava_lang") || "sl";
+    let cachedHistory = [];
+    let historyChartInst = null;
+    let forecastChartInst = null;
+
+    function applyText() {
+      const t = I18N[currentLang];
+      document.documentElement.lang = currentLang;
+      document.title = t.pageTitle;
+      document.getElementById("t-title").textContent = t.title;
+      document.getElementById("t-subtitle").textContent = t.subtitle;
+      document.getElementById("t-card-okroglo").textContent = t.cardOkroglo;
+      document.getElementById("t-card-suha").textContent = t.cardSuha;
+      document.getElementById("t-card-medno").textContent = t.cardMedno;
+      document.getElementById("t-card-sentjakob").textContent = t.cardSentjakob;
+      document.getElementById("t-hist-title").textContent = t.histTitle;
+      document.getElementById("t-ref-note").innerHTML = t.refNote;
+      document.getElementById("t-fc-title").textContent = t.fcTitle;
+      document.getElementById("t-fc-meta").textContent = t.fcMeta;
+      document.getElementById("t-footer").textContent = t.footer;
+
+      document.getElementById("btn-sl").classList.toggle("active", currentLang === "sl");
+      document.getElementById("btn-en").classList.toggle("active", currentLang === "en");
+    }
+
+    function setLang(lang) {
+      currentLang = lang;
+      localStorage.setItem("sava_lang", lang);
+      applyText();
+      renderAll();
     }
 
     function updateCard(id, st, fallbackText) {
+      const t = I18N[currentLang];
       const valEl = document.getElementById(`val-${id}`);
       const subEl = document.getElementById(`sub-${id}`);
       if (!st || (st.flow_m3s == null && st.level_cm == null)) {
-        valEl.textContent = "Offline";
+        valEl.textContent = t.offline;
         valEl.classList.add("offline");
-        subEl.textContent = fallbackText || "No live ARSO telemetry";
+        subEl.textContent = fallbackText || t.noTelemetry;
         return;
       }
       valEl.classList.remove("offline");
       valEl.textContent = st.flow_m3s != null ? `${st.flow_m3s.toFixed(0)} m³/s` : `${st.level_cm.toFixed(0)} cm`;
       const parts = [];
-      if (st.level_cm != null) parts.push(`Level: ${st.level_cm.toFixed(0)} cm`);
+      if (st.level_cm != null) parts.push(`${t.level}: ${st.level_cm.toFixed(0)} cm`);
       if (st.temp_c != null) parts.push(`${st.temp_c.toFixed(1)} °C`);
-      subEl.textContent = parts.join(" · ") || "ARSO live feed";
+      subEl.textContent = parts.join(" · ") || "ARSO";
     }
 
-    async function loadDashboard() {
-      let history = [];
-      try {
-        const res = await fetch(`data/history.json?t=${Date.now()}`);
-        if (res.ok) history = await res.json();
-      } catch (e) {
-        console.warn("history.json not available yet:", e);
-      }
-
-      if (history.length > 0) {
-        const latest = history[history.length - 1];
+    function renderAll() {
+      const t = I18N[currentLang];
+      if (cachedHistory.length > 0) {
+        const latest = cachedHistory[cachedHistory.length - 1];
         const ts = new Date(latest.timestamp);
-        document.getElementById("lastUpdated").textContent = `Updated: ${ts.toLocaleString("sl-SI")}`;
+        document.getElementById("lastUpdated").textContent = `${t.updated}: ${ts.toLocaleString(t.locale)}`;
         updateCard("okroglo", latest.stations.okroglo);
         updateCard("suha", latest.stations.suha);
-        updateCard("medno", latest.stations.medno, "Offline — track Okroglo + Suha");
+        updateCard("medno", latest.stations.medno, t.mednoFallback);
         updateCard("sentjakob", latest.stations.sentjakob);
-        renderHistoryChart(history);
+        renderHistoryChart(cachedHistory);
         renderForecastChart(latest);
       } else {
-        document.getElementById("lastUpdated").textContent = "Waiting for first GitHub Action run";
+        document.getElementById("lastUpdated").textContent = t.waiting;
         updateCard("okroglo", null);
         updateCard("suha", null);
-        updateCard("medno", null, "Run workflow in Actions tab");
+        updateCard("medno", null, t.runAction);
         updateCard("sentjakob", null);
         renderForecastChart(null);
       }
     }
 
     function renderHistoryChart(history) {
+      const t = I18N[currentLang];
       const labels = history.map(h => {
         const d = new Date(h.timestamp);
-        return d.toLocaleString("sl-SI", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+        return d.toLocaleString(t.locale, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
       });
 
       const okroglo = history.map(h => h.stations.okroglo?.flow_m3s ?? null);
@@ -209,15 +337,16 @@
       const sentjakob = history.map(h => h.stations.sentjakob?.flow_m3s ?? null);
       const refLine = labels.map(() => REF_2023.okroglo);
 
-      new Chart(document.getElementById("historyChart"), {
+      if (historyChartInst) historyChartInst.destroy();
+      historyChartInst = new Chart(document.getElementById("historyChart"), {
         type: "line",
         data: {
           labels,
           datasets: [
-            { label: "Sava @ Okroglo", data: okroglo, borderColor: "#38bdf8", tension: 0.25, spanGaps: true },
-            { label: "Sora @ Suha", data: suha, borderColor: "#a78bfa", tension: 0.25, spanGaps: true },
-            { label: "Sava @ Šentjakob", data: sentjakob, borderColor: "#22c55e", tension: 0.25, spanGaps: true },
-            { label: "2023 Okroglo Peak (743 m³/s)", data: refLine, borderColor: "#ef4444", borderDash: [6, 6], pointRadius: 0, fill: false }
+            { label: t.dsOkroglo, data: okroglo, borderColor: "#38bdf8", tension: 0.25, spanGaps: true },
+            { label: t.dsSuha, data: suha, borderColor: "#a78bfa", tension: 0.25, spanGaps: true },
+            { label: t.dsSentjakob, data: sentjakob, borderColor: "#22c55e", tension: 0.25, spanGaps: true },
+            { label: t.dsRef, data: refLine, borderColor: "#ef4444", borderDash: [6, 6], pointRadius: 0, fill: false }
           ]
         },
         options: {
@@ -226,20 +355,19 @@
           plugins: { legend: { labels: { color: "#cbd5e1" } } },
           scales: {
             x: { ticks: { color: "#94a3b8", maxTicksLimit: 10 }, grid: { color: "rgba(148,163,184,0.1)" } },
-            y: { beginAtZero: true, title: { display: true, text: "Flow (m³/s)", color: "#94a3b8" }, ticks: { color: "#94a3b8" }, grid: { color: "rgba(148,163,184,0.1)" } }
+            y: { beginAtZero: true, title: { display: true, text: t.yFlow, color: "#94a3b8" }, ticks: { color: "#94a3b8" }, grid: { color: "rgba(148,163,184,0.1)" } }
           }
         }
       });
     }
 
     async function renderForecastChart(latest) {
-      // Base combined flow into Medno = Okroglo + Suha + Kokra (or Šentjakob as proxy)
+      const t = I18N[currentLang];
       const baseOk = latest?.stations?.okroglo?.flow_m3s ?? 106;
       const baseSuha = latest?.stations?.suha?.flow_m3s ?? 40;
       const baseKokra = latest?.stations?.kranj_kokra?.flow_m3s ?? 20;
       const baseMedno = latest?.stations?.sentjakob?.flow_m3s ?? (baseOk + baseSuha + baseKokra);
 
-      // Fetch 24h hourly rainfall forecast for Medvode / Škofja Loka basin from Open-Meteo (CORS-friendly)
       let rain = Array(24).fill(0);
       let hours = Array.from({ length: 24 }, (_, i) => `+${i + 1}h`);
       try {
@@ -248,13 +376,12 @@
           const data = await res.json();
           const nowIdx = Math.min(new Date().getHours(), 23);
           rain = data.hourly.precipitation.slice(nowIdx, nowIdx + 24);
-          hours = data.hourly.time.slice(nowIdx, nowIdx + 24).map(t => t.slice(11, 16));
+          hours = data.hourly.time.slice(nowIdx, nowIdx + 24).map(tm => tm.slice(11, 16));
         }
       } catch (e) {
         console.warn("Open-Meteo unavailable:", e);
       }
 
-      // Simple rainfall-runoff lag heuristic (1–3h response at Medno)
       const estFlow = [];
       let rollingRain = 0;
       for (let i = 0; i < 24; i++) {
@@ -263,14 +390,15 @@
         estFlow.push(Math.round(baseMedno + rollingRain * 18));
       }
 
-      new Chart(document.getElementById("forecastChart"), {
+      if (forecastChartInst) forecastChartInst.destroy();
+      forecastChartInst = new Chart(document.getElementById("forecastChart"), {
         type: "bar",
         data: {
           labels: hours,
           datasets: [
             {
               type: "line",
-              label: "Est. Medno Flow (m³/s)",
+              label: t.dsEstMedno,
               data: estFlow,
               borderColor: "#38bdf8",
               backgroundColor: "rgba(56,189,248,0.15)",
@@ -280,7 +408,7 @@
             },
             {
               type: "bar",
-              label: "Hourly Rain (mm)",
+              label: t.dsRain,
               data: rain,
               backgroundColor: "rgba(167,139,250,0.45)",
               yAxisID: "y1"
@@ -293,11 +421,22 @@
           plugins: { legend: { labels: { color: "#cbd5e1" } } },
           scales: {
             x: { ticks: { color: "#94a3b8" }, grid: { color: "rgba(148,163,184,0.1)" } },
-            y: { beginAtZero: true, position: "left", title: { display: true, text: "Flow (m³/s)", color: "#94a3b8" }, ticks: { color: "#94a3b8" }, grid: { color: "rgba(148,163,184,0.1)" } },
-            y1: { beginAtZero: true, position: "right", title: { display: true, text: "Rain (mm)", color: "#a78bfa" }, ticks: { color: "#a78bfa" }, grid: { drawOnChartArea: false } }
+            y: { beginAtZero: true, position: "left", title: { display: true, text: t.yFlow, color: "#94a3b8" }, ticks: { color: "#94a3b8" }, grid: { color: "rgba(148,163,184,0.1)" } },
+            y1: { beginAtZero: true, position: "right", title: { display: true, text: t.yRain, color: "#a78bfa" }, ticks: { color: "#a78bfa" }, grid: { drawOnChartArea: false } }
           }
         }
       });
+    }
+
+    async function loadDashboard() {
+      applyText();
+      try {
+        const res = await fetch(`data/history.json?t=${Date.now()}`);
+        if (res.ok) cachedHistory = await res.json();
+      } catch (e) {
+        console.warn("history.json not available yet:", e);
+      }
+      renderAll();
     }
 
     loadDashboard();
