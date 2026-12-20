@@ -140,6 +140,7 @@
     .filter-btn.active .dot { opacity: 1; }
     .filter-btn[data-station="okroglo"].active { color: var(--accent); background: rgba(56, 189, 248, 0.12); }
     .filter-btn[data-station="suha"].active { color: var(--purple); background: rgba(167, 139, 250, 0.12); }
+    .filter-btn[data-station="medno_est"].active { color: var(--warn); background: rgba(245, 158, 11, 0.12); }
     .filter-btn[data-station="sentjakob"].active { color: var(--green); background: rgba(34, 197, 94, 0.12); }
     .filter-btn[data-toggle="ghosts"].active { color: var(--danger); background: rgba(239, 68, 68, 0.12); }
     .zoom-btn.active {
@@ -231,6 +232,9 @@
           <button class="filter-btn active" data-station="suha" onclick="toggleStation('suha')">
             <span class="dot"></span><span>Suha (Sora)</span>
           </button>
+          <button class="filter-btn active" data-station="medno_est" onclick="toggleStation('medno_est')">
+            <span class="dot"></span><span>Medno ~</span>
+          </button>
           <button class="filter-btn active" data-station="sentjakob" onclick="toggleStation('sentjakob')">
             <span class="dot"></span><span>Šentjakob</span>
           </button>
@@ -268,7 +272,7 @@
 
   <script>
     const REF_2023 = { okroglo: 743, suha: 950, sentjakob: 1850 };
-    const filterState = { okroglo: true, suha: true, sentjakob: true, ghosts: true };
+    const filterState = { okroglo: true, suha: true, medno_est: true, sentjakob: true, ghosts: true };
     const ZOOM_WINDOWS = { day: null, hour: 48, "30m": 12 };
 
     let currentLang = "sl";
@@ -307,6 +311,8 @@
         footer: "Viri podatkov: samodejne postaje ARSO prek Cloudflare proxyja (posodobitev vsakih 5 min) in napoved padavin Open-Meteo.",
         dsOkroglo: "Sava @ Okroglo",
         dsSuha: "Sora @ Suha",
+        dsMednoEst: "Medno ~ ocena (Okroglo + Kokra + Sora)",
+        estLabel: "Ocena",
         dsSentjakob: "Sava @ Šentjakob",
         dsOkrogloGhost: "Okroglo 2023 (743 m³/s)",
         dsSuhaGhost: "Suha 2023 (~950 m³/s)",
@@ -343,6 +349,8 @@
         footer: "Data sources: ARSO automatic stations via Cloudflare proxy (refreshed every 5 min) & Open-Meteo precipitation forecast.",
         dsOkroglo: "Sava @ Okroglo",
         dsSuha: "Sora @ Suha",
+        dsMednoEst: "Medno ~ estimate (Okroglo + Kokra + Sora)",
+        estLabel: "Estimate",
         dsSentjakob: "Sava @ Šentjakob",
         dsOkrogloGhost: "Okroglo 2023 (743 m³/s)",
         dsSuhaGhost: "Suha 2023 (~950 m³/s)",
@@ -427,6 +435,17 @@
       subEl.textContent = parts.join(" · ") || "ARSO";
     }
 
+    // shortcut: plain sum of upstream gauges, no travel-time lag or ungauged inflow; fine as a rough Medno proxy.
+    function mednoEstimate(st) {
+      const ok = st?.okroglo?.flow_m3s, ko = st?.kranj_kokra?.flow_m3s, su = st?.suha?.flow_m3s;
+      return ok != null && ko != null && su != null ? ok + ko + su : null;
+    }
+
+    function mednoFallbackText(latest) {
+      const t = I18N[currentLang], e = mednoEstimate(latest?.stations);
+      return e != null ? `${t.estLabel}: ~${Math.round(e)} m³/s (Okroglo + Kokra + Sora)` : t.mednoFallback;
+    }
+
     function renderAll() {
       const t = I18N[currentLang];
       if (cachedHistory.length > 0) {
@@ -435,7 +454,7 @@
         document.getElementById("lastUpdated").textContent = `${t.updated}: ${ts.toLocaleString(t.locale)}`;
         updateCard("okroglo", latest.stations.okroglo);
         updateCard("suha", latest.stations.suha);
-        updateCard("medno", latest.stations.medno, t.mednoFallback);
+        updateCard("medno", latest.stations.medno, mednoFallbackText(latest));
         updateCard("sentjakob", latest.stations.sentjakob);
         renderHistoryChart();
         renderForecastChart(latest);
@@ -510,6 +529,18 @@
             fill: false
           });
         }
+      }
+      if (filterState.medno_est) {
+        datasets.push({
+          label: t.dsMednoEst,
+          data: slice.map(h => mednoEstimate(h.stations)),
+          borderColor: "#f59e0b",
+          backgroundColor: "#f59e0b",
+          borderWidth: 2,
+          pointRadius: 0,
+          tension: 0.2,
+          spanGaps: true
+        });
       }
       if (filterState.sentjakob) {
         datasets.push({
@@ -739,7 +770,7 @@
               level_cm: parseXmlNum(node.querySelector("vodostaj")?.textContent),
               flow_m3s: parseXmlNum(node.querySelector("pretok")?.textContent),
               temp_c: parseXmlNum(node.querySelector("temp_vode")?.textContent),
-            }, key === "medno" ? t.mednoFallback : undefined);
+            }, key === "medno" ? mednoFallbackText(cachedHistory[cachedHistory.length - 1]) : undefined);
           }
         }
         const now = new Date();
