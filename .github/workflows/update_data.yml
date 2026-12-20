@@ -2,7 +2,8 @@ name: Update ARSO Sava Data
 
 on:
   schedule:
-    - cron: "*/30 * * * *"
+    # Off-peak minutes so GitHub doesn't drop/delay the run
+    - cron: "12,42 * * * *"
   workflow_dispatch:
     inputs:
       backfill:
@@ -22,12 +23,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
-          python-version: "3.11"
+          python-version: "3.12"
 
       - name: Backfill 7-day ARSO history (optional)
         if: ${{ github.event.inputs.backfill == 'true' }}
