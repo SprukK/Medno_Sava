@@ -286,7 +286,7 @@
         title: "Sava @ Medno — Hidrološki nadzor",
         subtitle: "Uradni podatki ARSO · 7-dnevna zgodovina · 24h ocena · Primerjava s poplavo 4. 8. 2023",
         updated: "Posodobljeno",
-        waiting: "Ni podatkov (preverite data/history.json)",
+        waiting: "Ni podatkov (ARSO trenutno ni dosegljiv)",
         cardOkroglo: "Sava — Okroglo (gorvodno)",
         cardSuha: "Sora — Suha (pritok)",
         cardMedno: "Sava — Medno (cilj)",
@@ -322,7 +322,7 @@
         title: "Sava River @ Medno — Hydrological Monitor",
         subtitle: "Official ARSO data · 7-Day History · 24h Estimate · Aug 4, 2023 Benchmark",
         updated: "Updated",
-        waiting: "No data (check data/history.json)",
+        waiting: "No data (ARSO currently unreachable)",
         cardOkroglo: "Sava — Okroglo (Upstream)",
         cardSuha: "Sora — Suha (Tributary)",
         cardMedno: "Sava — Medno (Target)",
@@ -653,6 +653,59 @@
 
     const ARSO_PROXY_URL = "https://arso-sava-proxy.f1news.workers.dev/?";
 
+    // ARSO station ids for the 7-day / 1-day amp tables (stations without an id stay offline).
+    const STATION_IDS = { okroglo: "H3465", medno: "H3530", suha: "H4200", sentjakob: "H3570", kranj_kokra: "H4155" };
+    const BUCKET_MS = 30 * 60 * 1000;
+    const LJ_FMT = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Ljubljana", hourCycle: "h23",
+      year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+
+    // ARSO tables are in Slovenian local time (CET/CEST); convert to UTC ms.
+    function ljToUtcMs(y, mo, d, h, mi) {
+      const guess = Date.UTC(y, mo - 1, d, h, mi);
+      const p = Object.fromEntries(LJ_FMT.formatToParts(new Date(guess)).map(x => [x.type, x.value]));
+      return guess - (Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute) - guess);
+    }
+
+    async function fetchAmpTable(id, days) {
+      try {
+        const res = await fetch(`${ARSO_PROXY_URL}amp=${id}_t_${days}`);
+        if (!res.ok) return [];
+        const doc = new DOMParser().parseFromString(await res.text(), "text/html");
+        const rows = [];
+        for (const tr of doc.querySelectorAll("tr")) {
+          const c = Array.from(tr.querySelectorAll("td"), td => td.textContent.trim());
+          const m = c[0]?.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})\s+(\d{1,2}):(\d{2})/);
+          if (!m) continue;
+          rows.push({ t: ljToUtcMs(+m[3], +m[2], +m[1], +m[4], +m[5]),
+            level_cm: parseXmlNum(c[1]), flow_m3s: parseXmlNum(c[2]), temp_c: parseXmlNum(c[3]) });
+        }
+        return rows;
+      } catch (e) {
+        console.warn(`ARSO table ${id}_t_${days} failed:`, e);
+        return [];
+      }
+    }
+
+    // 7-day table (updated daily) + 1-day table (current) merged onto a 30-min grid.
+    async function buildHistory() {
+      const now = Date.now();
+      const grid = new Map();
+      for (let t = Math.floor((now - 7 * 864e5) / BUCKET_MS) * BUCKET_MS; t <= now; t += BUCKET_MS)
+        grid.set(t, { timestamp: new Date(t).toISOString(), stations: {} });
+      await Promise.all(Object.entries(STATION_IDS).map(async ([key, id]) => {
+        const rows = (await Promise.all([fetchAmpTable(id, 7), fetchAmpTable(id, 1)])).flat();
+        for (const r of rows) {
+          const e = grid.get(Math.floor(r.t / BUCKET_MS) * BUCKET_MS);
+          // rows are newest-first, so each bucket ends up with its :00/:30 reading
+          if (e && (r.flow_m3s != null || r.level_cm != null))
+            e.stations[key] = { level_cm: r.level_cm, flow_m3s: r.flow_m3s, temp_c: r.temp_c };
+        }
+      }));
+      const out = [...grid.values()];
+      while (out.length && !Object.keys(out[out.length - 1].stations).length) out.pop();
+      return out;
+    }
+
     const LIVE_MATCH = {
       okroglo: { river: "sava", name: "okroglo" },
       medno: { river: "sava", name: "medno" },
@@ -699,25 +752,15 @@
 
     async function loadDashboard() {
       applyText();
-      try {
-        const res = await fetch(`data/history.json?t=${Date.now()}`);
-        if (res.ok) {
-          cachedHistory = await res.json();
-          viewEndIdx = cachedHistory.length;
-        }
-      } catch (e) {}
+      cachedHistory = await buildHistory();
+      viewEndIdx = cachedHistory.length;
       renderAll();
       await fetchLiveARSO();
       setInterval(async () => {
         await fetchLiveARSO();
-        try {
-          const res = await fetch(`data/history.json?t=${Date.now()}`);
-          if (res.ok) {
-            cachedHistory = await res.json();
-            viewEndIdx = cachedHistory.length;
-            renderHistoryChart();
-          }
-        } catch (e) {}
+        cachedHistory = await buildHistory();
+        viewEndIdx = cachedHistory.length;
+        renderHistoryChart();
       }, 5 * 60 * 1000);
     }
 
