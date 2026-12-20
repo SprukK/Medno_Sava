@@ -11,7 +11,6 @@ DATA_DIR = "data"
 HISTORY_FILE = os.path.join(DATA_DIR, "history.json")
 MAX_DAYS = 7
 
-# Known ARSO station IDs; script also auto-discovers missing IDs from ARSO XML
 KNOWN_IDS = {
     "medno": "H3530",
     "sentjakob": "H3570",
@@ -99,11 +98,9 @@ def parse_float(val):
 
 
 def parse_arso_datetime(text):
-    # Matches formats like "20.12.2026 14:30" or "2026-12-20 14:30"
     m = re.search(r"(\d{1,2})\.(\d{1,2})\.(\d{4})\s+(\d{1,2}):(\d{2})", text)
     if m:
         d, mo, y, h, mi = map(int, m.groups())
-        # ARSO tables are in CET (UTC+1) in winter; store as UTC-like ISO for consistent charting
         dt_local = datetime(y, mo, d, h, mi, tzinfo=timezone(timedelta(hours=1)))
         return dt_local.astimezone(timezone.utc)
     return None
@@ -127,12 +124,10 @@ def fetch_7day_table(station_id):
         dt = parse_arso_datetime(row[0])
         if not dt:
             continue
-        # Round to nearest 30 minutes to keep history.json compact
         minute_bucket = 0 if dt.minute < 30 else 30
         dt_bucket = dt.replace(minute=minute_bucket, second=0, microsecond=0)
         ts_iso = dt_bucket.isoformat()
 
-        # Typical ARSO columns: Date/Time | Level (cm) | Flow (m3/s) | Temp (C)
         level = parse_float(row[1]) if len(row) > 1 else None
         flow = parse_float(row[2]) if len(row) > 2 else None
         temp = parse_float(row[3]) if len(row) > 3 else None
@@ -152,7 +147,6 @@ def main():
     print("Using station IDs:", station_ids)
 
     merged = {}
-    # Load existing history if present
     if os.path.exists(HISTORY_FILE):
         try:
             with open(HISTORY_FILE, "r", encoding="utf-8") as f:

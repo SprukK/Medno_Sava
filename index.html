@@ -304,7 +304,7 @@
         refNote: "<strong>Referenca poplav 4. avgust 2023 (črtkane linije):</strong> Okroglo: <strong>743 m³/s</strong> · Sora (Suha): ~<strong>950 m³/s</strong> · Šentjakob / skupni vrh pri Mednem: ~<strong>1.850 m³/s</strong>.",
         fcTitle: "24-urna ocena pretoka v Mednem (m³/s)",
         fcMeta: "Ocenjeno iz gorvodnih pretokov + napovedi padavin Open-Meteo (Medvode/Škofja Loka)",
-        footer: "Viri podatkov: samodejne postaje ARSO prek GitHub Actions in napoved padavin Open-Meteo.",
+        footer: "Viri podatkov: samodejne postaje ARSO prek GitHub Actions / live proxy in napoved padavin Open-Meteo.",
         dsOkroglo: "Sava @ Okroglo",
         dsSuha: "Sora @ Suha",
         dsSentjakob: "Sava @ Šentjakob",
@@ -340,7 +340,7 @@
         refNote: "<strong>August 4, 2023 Flood Reference (dashed lines):</strong> Okroglo: <strong>743 m³/s</strong> · Sora (Suha): ~<strong>950 m³/s</strong> · Šentjakob / combined Medno peak: ~<strong>1,850 m³/s</strong>.",
         fcTitle: "24-Hour Medno Flow Estimate (m³/s)",
         fcMeta: "Correlated from upstream discharge + Open-Meteo rainfall (Medvode/Škofja Loka)",
-        footer: "Data sources: ARSO automatic stations via GitHub Actions & Open-Meteo precipitation forecast.",
+        footer: "Data sources: ARSO automatic stations via GitHub Actions / live proxy & Open-Meteo precipitation forecast.",
         dsOkroglo: "Sava @ Okroglo",
         dsSuha: "Sora @ Suha",
         dsSentjakob: "Sava @ Šentjakob",
@@ -443,7 +443,7 @@
         document.getElementById("lastUpdated").textContent = t.waiting;
         updateCard("okroglo", null);
         updateCard("suha", null);
-        updateCard("medno", null);
+        updateCard("medno", null, t.mednoFallback);
         updateCard("sentjakob", null);
         renderForecastChart(null);
       }
@@ -553,7 +553,6 @@
       });
     }
 
-    // Zero-dependency drag-to-scrub on the history chart
     (function setupDragScrub() {
       const wrap = document.getElementById("historyWrap");
       let dragging = false;
@@ -652,6 +651,54 @@
       });
     }
 
+    const ARSO_PROXY_URL =
+      "https://api.allorigins.win/raw?url=" +
+      encodeURIComponent("https://www.arso.gov.si/xml/vode/hidro_podatki_zadnji.xml");
+
+    const LIVE_MATCH = {
+      okroglo: { river: "sava", name: "okroglo" },
+      medno: { river: "sava", name: "medno" },
+      suha: { river: "sora", name: "suha" },
+      sentjakob: { river: "sava", name: "šentjakob" },
+    };
+
+    function parseXmlNum(val) {
+      if (!val) return null;
+      const n = parseFloat(val.trim().replace(",", "."));
+      return Number.isFinite(n) ? n : null;
+    }
+
+    async function fetchLiveARSO() {
+      try {
+        const res = await fetch(`${ARSO_PROXY_URL}&t=${Date.now()}`);
+        if (!res.ok) return;
+        const xmlText = await res.text();
+        const doc = new DOMParser().parseFromString(xmlText, "application/xml");
+        const postaje = Array.from(doc.querySelectorAll("postaja"));
+
+        const t = I18N[currentLang];
+        for (const [key, cfg] of Object.entries(LIVE_MATCH)) {
+          const node = postaje.find(p => {
+            const reka = (p.querySelector("reka")?.textContent || "").toLowerCase();
+            const ime = (p.querySelector("merilno_mesto")?.textContent || "").toLowerCase();
+            return reka.includes(cfg.river) && (ime.includes(cfg.name) || ime.includes(cfg.name.replace("š", "s")));
+          });
+          if (node) {
+            updateCard(key, {
+              level_cm: parseXmlNum(node.querySelector("vodostaj")?.textContent),
+              flow_m3s: parseXmlNum(node.querySelector("pretok")?.textContent),
+              temp_c: parseXmlNum(node.querySelector("temp_vode")?.textContent),
+            }, key === "medno" ? t.mednoFallback : undefined);
+          }
+        }
+        const now = new Date();
+        document.getElementById("lastUpdated").textContent =
+          `${t.updated} (live): ${now.toLocaleTimeString(t.locale)}`;
+      } catch (e) {
+        console.warn("Live ARSO fetch failed:", e);
+      }
+    }
+
     async function loadDashboard() {
       applyText();
       try {
@@ -662,6 +709,18 @@
         }
       } catch (e) {}
       renderAll();
+      await fetchLiveARSO();
+      setInterval(async () => {
+        await fetchLiveARSO();
+        try {
+          const res = await fetch(`data/history.json?t=${Date.now()}`);
+          if (res.ok) {
+            cachedHistory = await res.json();
+            viewEndIdx = cachedHistory.length;
+            renderHistoryChart();
+          }
+        } catch (e) {}
+      }, 5 * 60 * 1000);
     }
 
     loadDashboard();
