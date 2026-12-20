@@ -291,7 +291,8 @@
   </div>
 
   <script>
-    const REF_2023 = { okroglo: 743, suha: 950, sentjakob: 1850 };
+    // Official August 2023 peaks from the ARSO archive (vode.arso.gov.si/hidarhiv): q = m³/s, h = cm.
+    const REF_2023 = { okroglo: { name: "Okroglo", q: 750, h: 490, color: "rgba(56, 189, 248, 0.5)" }, suha: { name: "Suha", q: 783, h: 632, color: "rgba(167, 139, 250, 0.5)" }, medno_est: { name: "Medno", q: 1874, h: null, color: "rgba(245, 158, 11, 0.55)" }, sentjakob: { name: "Šentjakob", q: 1914, h: 955, color: "rgba(34, 197, 94, 0.5)" } };
     const filterState = { okroglo: true, suha: true, medno_est: true, sentjakob: true, ghosts: true };
     const ZOOM_WINDOWS = { day: null, hour: 48, "30m": 12 };
 
@@ -328,7 +329,7 @@
         zoomHour: "Po urah (24 h)",
         zoom30m: "30 min (6 h)",
         zoomHint: "Povlecite levo/desno po grafu za premikanje po času.",
-        refNote: "<strong>Referenca poplav 4. avgust 2023 (črtkane linije):</strong> Okroglo: <strong>743 m³/s</strong> · Sora (Suha): ~<strong>950 m³/s</strong> · Šentjakob / skupni vrh pri Mednem: ~<strong>1.850 m³/s</strong>.",
+        refNote: "<strong>Poplave 4. 8. 2023 (črtkane linije) — uradni vrhovi iz arhiva ARSO:</strong> Okroglo <strong>750 m³/s</strong> / 490 cm · Sora (Suha) <strong>783 m³/s</strong> / 632 cm · Medno <strong>1.874 m³/s</strong> / 643 cm · Šentjakob <strong>1.914 m³/s</strong> / 955 cm.",
         fcTitle: "24-urna ocena pretoka v Mednem (m³/s)",
         fcMeta: "Ocenjeno iz gorvodnih pretokov + napovedi padavin Open-Meteo (Medvode/Škofja Loka)",
         footer: "Viri podatkov: samodejne postaje ARSO prek Cloudflare proxyja (posodobitev vsakih 5 min) in napoved padavin Open-Meteo.",
@@ -337,9 +338,6 @@
         dsMednoEst: "Medno ~ ocena (Okroglo + Kokra + Sora)",
         estLabel: "Ocena",
         dsSentjakob: "Sava @ Šentjakob",
-        dsOkrogloGhost: "Okroglo 2023 (743 m³/s)",
-        dsSuhaGhost: "Suha 2023 (~950 m³/s)",
-        dsSentjakobGhost: "Šentjakob 2023 (~1.850 m³/s)",
         dsEstMedno: "Ocena pretoka Medno (m³/s)",
         dsRain: "Urne padavine (mm)",
         yFlow: "Pretok (m³/s)",
@@ -369,7 +367,7 @@
         zoomHour: "Per hour (24h)",
         zoom30m: "Per 30 min (6h)",
         zoomHint: "Click and drag left/right on the chart to scrub back and forth.",
-        refNote: "<strong>August 4, 2023 Flood Reference (dashed lines):</strong> Okroglo: <strong>743 m³/s</strong> · Sora (Suha): ~<strong>950 m³/s</strong> · Šentjakob / combined Medno peak: ~<strong>1,850 m³/s</strong>.",
+        refNote: "<strong>August 4, 2023 flood (dashed lines) — official peaks from the ARSO archive:</strong> Okroglo <strong>750 m³/s</strong> / 490 cm · Sora (Suha) <strong>783 m³/s</strong> / 632 cm · Medno <strong>1,874 m³/s</strong> / 643 cm · Šentjakob <strong>1,914 m³/s</strong> / 955 cm.",
         fcTitle: "24-Hour Medno Flow Estimate (m³/s)",
         fcMeta: "Correlated from upstream discharge + Open-Meteo rainfall (Medvode/Škofja Loka)",
         footer: "Data sources: ARSO automatic stations via Cloudflare proxy (refreshed every 5 min) & Open-Meteo precipitation forecast.",
@@ -378,9 +376,6 @@
         dsMednoEst: "Medno ~ estimate (Okroglo + Kokra + Sora)",
         estLabel: "Estimate",
         dsSentjakob: "Sava @ Šentjakob",
-        dsOkrogloGhost: "Okroglo 2023 (743 m³/s)",
-        dsSuhaGhost: "Suha 2023 (~950 m³/s)",
-        dsSentjakobGhost: "Šentjakob 2023 (~1,850 m³/s)",
         dsEstMedno: "Est. Medno Flow (m³/s)",
         dsRain: "Hourly Rain (mm)",
         yFlow: "Flow (m³/s)",
@@ -497,6 +492,20 @@
       }
     }
 
+    function ref2023Lines(labels, field) {
+      if (!filterState.ghosts) return [];
+      const t = I18N[currentLang], unit = field === "q" ? "m³/s" : "cm";
+      return Object.entries(REF_2023).filter(([key, r]) => filterState[key] && r[field] != null).map(([key, r]) => ({
+        label: `${r.name} 2023 (${r[field].toLocaleString(t.locale)} ${unit})`,
+        data: labels.map(() => r[field]),
+        borderColor: r.color,
+        borderDash: [6, 6],
+        borderWidth: 2,
+        pointRadius: 0,
+        fill: false
+      }));
+    }
+
     function renderHistoryChart() {
       const t = I18N[currentLang];
       const total = cachedHistory.length;
@@ -524,17 +533,6 @@
           tension: 0.2,
           spanGaps: true
         });
-        if (filterState.ghosts) {
-          datasets.push({
-            label: t.dsOkrogloGhost,
-            data: labels.map(() => REF_2023.okroglo),
-            borderColor: "rgba(56, 189, 248, 0.45)",
-            borderDash: [6, 6],
-            borderWidth: 2,
-            pointRadius: 0,
-            fill: false
-          });
-        }
       }
       if (filterState.suha) {
         datasets.push({
@@ -547,17 +545,6 @@
           tension: 0.2,
           spanGaps: true
         });
-        if (filterState.ghosts) {
-          datasets.push({
-            label: t.dsSuhaGhost,
-            data: labels.map(() => REF_2023.suha),
-            borderColor: "rgba(167, 139, 250, 0.45)",
-            borderDash: [6, 6],
-            borderWidth: 2,
-            pointRadius: 0,
-            fill: false
-          });
-        }
       }
       if (filterState.medno_est) {
         datasets.push({
@@ -582,18 +569,9 @@
           tension: 0.2,
           spanGaps: true
         });
-        if (filterState.ghosts) {
-          datasets.push({
-            label: t.dsSentjakobGhost,
-            data: labels.map(() => REF_2023.sentjakob),
-            borderColor: "rgba(34, 197, 94, 0.45)",
-            borderDash: [6, 6],
-            borderWidth: 2,
-            pointRadius: 0,
-            fill: false
-          });
-        }
       }
+
+      datasets.push(...ref2023Lines(labels, "q"));
 
       if (historyChartInst) historyChartInst.destroy();
       historyChartInst = new Chart(document.getElementById("historyChart"), {
@@ -630,6 +608,7 @@
         tension: 0.2,
         spanGaps: true
       }));
+      datasets.push(...ref2023Lines(labels, "h"));
       if (levelChartInst) levelChartInst.destroy();
       levelChartInst = new Chart(document.getElementById("levelChart"), {
         type: "line",

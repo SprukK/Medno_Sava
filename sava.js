@@ -9,7 +9,12 @@
       play: "▶ Predvajaj 7 dni", pause: "❚❚ Ustavi", now: "Zdaj", speed: "Hitrost",
       est: "ocena", noData: "ni podatka", source: "izvir", border: "Hrvaška →",
       dolinka: "Sava Dolinka", bohinjka: "Sava Bohinjka", rising: "narašča", falling: "upada",
-      focus: "Izbrana lokacija", flow: "Pretok", level: "Vodostaj", trend: "Zadnje 3 h",
+      focus: "Izbrana lokacija", flow: "Pretok", level: "Vodostaj", trend: "Zadnje 3 h", peak23: "Vrh 4. 8. 2023",
+      ref23: "2023 vrhovi", noRec: "ni zapisa",
+      warnTitle: n => `Visoka voda: ${n} ${n === 1 ? "postaja" : n === 2 ? "postaji" : n < 5 ? "postaje" : "postaj"} nad visokovodnim pragom ARSO`,
+      warnNone: "Nobena postaja na Savi in njenih pritokih ni nad visokovodnim pragom ARSO.",
+      warnNote: "Pragovi so ARSO-jevi 1., 2. in 3. visokovodni pretok posamezne postaje. Pomenijo visoko vodo z možnostjo razlivanja, ne nujno poplav na vsem odseku — uradna opozorila objavlja ARSO.",
+      thr: n => `${n}. prag`, thrOf: "prag", warnLegend: "obroč = nad visokovodnim pragom ARSO (1. / 2. / 3.)",
       loading: "Nalagam podatke 28 postaj ARSO …", failed: "Podatkov ARSO trenutno ni mogoče naložiti.",
       flowTitle: "Sava — pretok (m³/s)", tribTitle: "Pritoki — pretok (m³/s)", levelTitle: "Sava — vodostaj (cm)",
       tribNote: "Vsak pritok je prikazan z najbližjo postajo pred izlivom v Savo, ki meri pretok.",
@@ -26,7 +31,12 @@
       play: "▶ Play 7 days", pause: "❚❚ Pause", now: "Now", speed: "Speed",
       est: "estimate", noData: "no data", source: "source", border: "Croatia →",
       dolinka: "Sava Dolinka", bohinjka: "Sava Bohinjka", rising: "rising", falling: "falling",
-      focus: "Selected location", flow: "Flow", level: "Level", trend: "Last 3 h",
+      focus: "Selected location", flow: "Flow", level: "Level", trend: "Last 3 h", peak23: "Peak 4 Aug 2023",
+      ref23: "2023 peaks", noRec: "no record",
+      warnTitle: n => `High water: ${n} station${n === 1 ? "" : "s"} above an ARSO high-water threshold`,
+      warnNone: "No station on the Sava or its tributaries is above an ARSO high-water threshold.",
+      warnNote: "Thresholds are ARSO's 1st, 2nd and 3rd high-water flows for each station. They mean high water with possible overflow, not necessarily flooding along the whole stretch — official warnings are issued by ARSO.",
+      thr: n => `threshold ${n}`, thrOf: "threshold", warnLegend: "ring = above ARSO high-water threshold (1st / 2nd / 3rd)",
       loading: "Loading 28 ARSO stations …", failed: "ARSO data can't be loaded right now.",
       flowTitle: "Sava — flow (m³/s)", tribTitle: "Tributaries — flow (m³/s)", levelTitle: "Sava — water level (cm)",
       tribNote: "Each tributary is shown by its nearest flow-measuring station above the confluence with the Sava.",
@@ -98,6 +108,22 @@
     krka: { id: "H7110", name: "Krka", st: "Gorenja Gomila", dir: 160, len: 70 },
     sotla: { id: "H4750", name: "Sotla", st: "Rakovec", dir: -80, len: 50 }
   };
+
+  // Official August 2023 peaks from the ARSO archive (vode.arso.gov.si/hidarhiv): q = m³/s, h = cm.
+  // Tržiška Bistrica, Kamniška Bistrica (Vir) and Sevnična have no August 2023 record.
+  const PEAK2023 = {
+    kranjska_gora: { q: 7.4, h: 169 }, jesenice: { q: null, h: 152 }, blejski_most: { q: 253, h: 273 },
+    savica: { q: 111, h: 213 }, sveti_janez: { q: 122, h: 323 }, bodesce: { q: 372, h: 380 },
+    radovljica: { q: 581, h: 288 }, okroglo: { q: 750, h: 490 }, medno: { q: 1874, h: 643 },
+    sentjakob: { q: 1914, h: 955 }, litija: { q: 2580, h: 611 }, hrastnik: { q: 2587, h: 1210 },
+    catez: { q: 3462, h: 830 }, jesenice_dol: { q: 3493, h: 788 },
+    radovna: { q: 98, h: 302 }, lipnica: { q: 71, h: 235 }, kokra: { q: 319, h: 437 }, sora: { q: 783, h: 632 },
+    ljubljanica: { q: 278, h: 265 }, medija: { q: 62, h: 173 }, savinja: { q: 1545, h: 1015 },
+    sopota: { q: 12, h: 105 }, mirna: { q: 84, h: 305 }, krka: { q: 285, h: 448 }, sotla: { q: 49, h: 304 }
+  };
+  const WARN_COLORS = ["", "#facc15", "#fb923c", "#ef4444"];
+  let THR = {};      // key -> [1st, 2nd, 3rd] high-water flow (m³/s) from ARSO's live XML
+  let ref23 = false;
 
   const GAUGES = [...PATHS.dolinka, ...PATHS.bohinjka, ...PATHS.main].filter(n => n.kind === "g");
   const SAVA_COLORS = ["#7dd3fc", "#38bdf8", "#0ea5e9", "#c4b5fd", "#a78bfa", "#818cf8", "#22d3ee", "#f59e0b",
@@ -209,6 +235,16 @@
     return d > 3 ? { s: "↑", c: "#f87171", d } : d < -3 ? { s: "↓", c: "#4ade80", d } : { s: "→", c: "#94a3b8", d };
   }
 
+  const warnLevel = (key, q) => {
+    const th = THR[key];
+    if (!th || q == null) return 0;
+    return q >= th[2] ? 3 : q >= th[1] ? 2 : q >= th[0] ? 1 : 0;
+  };
+  const setRing = (ring, lvl) => {
+    ring.setAttribute("display", lvl ? "inline" : "none");
+    if (lvl) ring.setAttribute("stroke", WARN_COLORS[lvl]);
+  };
+
   const fmtQ = q => (q == null ? "–" : q >= 100 ? Math.round(q).toString() : q.toFixed(1));
 
   function buildMap() {
@@ -241,6 +277,7 @@
       const rad = tr.dir * Math.PI / 180;
       const x1 = x0 + Math.cos(rad) * tr.len, y1 = y0 + Math.sin(rad) * tr.len;
       const line = mk("line", { x1, y1, x2: x0, y2: y0, class: "sv-trib" }, gTrib);
+      const ring = mk("circle", { cx: x1, cy: y1, r: 9, class: "sv-warn-ring", display: "none" }, gTrib);
       const dot = mk("circle", { cx: x1, cy: y1, r: 4.5, class: "sv-tdot" }, gTrib);
       const anchor = Math.cos(rad) > 0.3 ? "start" : Math.cos(rad) < -0.3 ? "end" : "middle";
       const lx = x1 + Math.cos(rad) * 10 + (anchor === "middle" ? 0 : 0);
@@ -249,7 +286,7 @@
       const tName = mk("tspan", { class: "sv-tname" }, txt);
       tName.textContent = tr.name + " ";
       const tVal = mk("tspan", {}, txt);
-      el.tribs[n.trib] = { line, dot, tVal };
+      el.tribs[n.trib] = { line, dot, tVal, ring };
     }
 
     el.nodes = {};
@@ -260,6 +297,7 @@
         mk("animate", { attributeName: "r", values: "11;22;11", dur: "2.4s", repeatCount: "indefinite" }, ring);
         mk("animate", { attributeName: "opacity", values: "0.9;0.15;0.9", dur: "2.4s", repeatCount: "indefinite" }, ring);
       }
+      const ring = mk("circle", { cx: x, cy: y, r: isHi ? 15 : 12.5, class: "sv-warn-ring", display: "none" }, gNodes);
       const dot = mk("circle", { cx: x, cy: y, r: isHi ? 9 : 7, class: "sv-dot" + (isHi ? " sv-hidot" : "") }, gNodes);
       const [dx, dy, anchor] = g.lp;
       const txt = mk("text", { x: x + dx, y: y + dy, "text-anchor": anchor, class: "sv-lab" + (isHi ? " sv-hilab" : "") }, gLab);
@@ -267,7 +305,7 @@
       l1.textContent = isHi && HI.label !== g.name ? `${HI.label} · ${g.name}` : g.name + (g.src ? ` (${t().source})` : "");
       const l2 = mk("tspan", { x: x + dx, dy: 15 }, txt);
       const l3 = mk("tspan", { x: x + dx, dy: 14 }, txt);
-      el.nodes[g.k] = { dot, l2, l3 };
+      el.nodes[g.k] = { dot, l2, l3, ring };
     }
   }
 
@@ -286,6 +324,7 @@
       const q = hist[i].st[k]?.q ?? null;
       o.line.setAttribute("stroke-width", widthFor(q).toFixed(1));
       o.tVal.textContent = q == null ? t().noData : `${fmtQ(q)} m³/s`;
+      setRing(o.ring, warnLevel(k, q));
     }
     for (const g of GAUGES) {
       const v = f.vals[g.k] || {}, o = el.nodes[g.k], tr = trendOf(g.k, i);
@@ -293,6 +332,7 @@
       o.l2.textContent = v.q == null ? t().noData : `${v.est ? "~" : ""}${fmtQ(v.q)} m³/s${v.est ? ` (${t().est})` : ""}`;
       o.l3.textContent = v.h == null ? "" : `${Math.round(v.h)} cm ${tr.s}`;
       o.l3.setAttribute("fill", tr.c);
+      setRing(o.ring, warnLevel(g.k, v.q));
     }
     const L = t();
     el.time.textContent = new Date(hist[i].t).toLocaleString(L.locale, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -306,6 +346,8 @@
     el.focusH.textContent = hv.h == null ? "–" : `${Math.round(hv.h)} cm`;
     el.focusT.textContent = htr.d == null ? "–" : `${htr.s} ${htr.d > 0 ? "+" : ""}${Math.round(htr.d)} cm`;
     el.focusT.style.color = htr.c;
+    const pk = PEAK2023[HI.node];
+    el.focus23.textContent = pk ? `${pk.q.toLocaleString(L.locale)} m³/s · ${pk.h} cm` : L.noRec;
   }
 
   // sparkline of the highlighted location's flow, aligned with the slider
@@ -394,6 +436,10 @@
     ...(dashed ? { borderDash: [6, 4] } : {})
   });
 
+  const peakLines = (keys, field, labels, nameOf, colorOf) => !ref23 ? [] : keys
+    .filter(k => PEAK2023[k]?.[field] != null)
+    .map(k => ({ ...ds(`${nameOf(k)} 2023 (${PEAK2023[k][field].toLocaleString(t().locale)})`, labels.map(() => PEAK2023[k][field]), colorOf(k), true), borderWidth: 1.5 }));
+
   function renderCharts() {
     if (!hist.length) return;
     const L = t(), total = hist.length, win = ZW[zoom], count = win ? Math.min(win, total) : total;
@@ -404,11 +450,14 @@
     const on = GAUGES.filter(g => savaOn.has(g.k));
     lineChart("svFlow", labels, on.map(g => g.k === "medno"
       ? ds(`Medno (${L.est})`, fr.map(f => f.vals.medno?.q ?? null), g.color, true)
-      : ds(g.name, sl.map(h => h.st[g.k]?.q ?? null), g.color)), L.yFlow, true);
+      : ds(g.name, sl.map(h => h.st[g.k]?.q ?? null), g.color))
+      .concat(peakLines(on.map(g => g.k), "q", labels, k => GAUGES.find(g => g.k === k).name, k => GAUGES.find(g => g.k === k).color)), L.yFlow, true);
     lineChart("svTrib", labels, Object.entries(TRIBS).filter(([k]) => tribOn.has(k))
-      .map(([k, tr]) => ds(`${tr.name} (${tr.st})`, sl.map(h => h.st[k]?.q ?? null), tr.color)), L.yFlow, true);
+      .map(([k, tr]) => ds(`${tr.name} (${tr.st})`, sl.map(h => h.st[k]?.q ?? null), tr.color))
+      .concat(peakLines([...tribOn], "q", labels, k => TRIBS[k].name, k => TRIBS[k].color)), L.yFlow, true);
     lineChart("svLevel", labels, on.filter(g => g.k !== "medno")
-      .map(g => ds(g.name, sl.map(h => h.st[g.k]?.h ?? null), g.color)), L.yLevel, false);
+      .map(g => ds(g.name, sl.map(h => h.st[g.k]?.h ?? null), g.color))
+      .concat(peakLines(on.filter(g => g.k !== "medno").map(g => g.k), "h", labels, k => GAUGES.find(g => g.k === k).name, k => GAUGES.find(g => g.k === k).color)), L.yLevel, false);
   }
 
   function setupDrag(wrap) {
@@ -469,6 +518,18 @@
     .sv-grad { display: inline-block; width: 110px; height: 10px; border-radius: 5px; background: linear-gradient(90deg, rgb(56,189,248), rgb(250,204,21), rgb(239,68,68)); vertical-align: middle; margin: 0 6px; }
     .sv-zoom { padding: 5px 11px; border-radius: 999px; border: 1px solid var(--border); background: rgba(15,23,42,0.6); color: var(--muted); font-size: 0.8rem; font-weight: 600; cursor: pointer; }
     .sv-zoom.active { color: var(--text); border-color: var(--accent); background: rgba(56,189,248,0.12); }
+    .sv-warn-ring { fill: none; stroke-width: 3.5; }
+    .sv-peak { font-size: 1rem !important; color: #fca5a5; }
+    .sv-warn { border-radius: 12px; padding: 10px 14px; margin: 0 0 14px; font-size: 0.9rem; }
+    .sv-warn-off { background: rgba(34,197,94,0.08); border: 1px solid rgba(34,197,94,0.4); color: #bbf7d0; }
+    .sv-warn-on { background: rgba(239,68,68,0.10); border: 1px solid rgba(239,68,68,0.55); }
+    .sv-warn-head { font-weight: 800; font-size: 1.05rem; color: #fecaca; margin-bottom: 8px; }
+    .sv-warn-list { display: flex; flex-wrap: wrap; gap: 8px; }
+    .sv-warn-chip { border: 2px solid; border-radius: 999px; padding: 4px 12px; background: rgba(15,23,42,0.7); white-space: nowrap; }
+    .sv-warn-chip i { font-style: normal; font-weight: 800; }
+    .sv-warn-chip span { color: var(--muted); }
+    .sv-warn-hi { box-shadow: 0 0 0 2px #f59e0b; }
+    .sv-warn-note { color: var(--muted); font-size: 0.78rem; margin-top: 8px; }
     .sv-status { color: var(--muted); padding: 40px 0; text-align: center; }
   `;
 
@@ -477,7 +538,8 @@
       <div class="chart-header"><h2 data-sv="${titleKey}"></h2>${withZoom ? `<div class="zoom-bar">
         <button class="sv-zoom active" data-z="day" data-sv="zoomDay"></button>
         <button class="sv-zoom" data-z="hour" data-sv="zoomHour"></button>
-        <button class="sv-zoom" data-z="30m" data-sv="zoom30m"></button></div>` : ""}</div>
+        <button class="sv-zoom" data-z="30m" data-sv="zoom30m"></button>
+        <button class="sv-zoom" id="svRef23" data-sv="ref23" style="margin-left:6px"></button></div>` : ""}</div>
       <div class="filter-bar" id="${id}Chips" style="margin-bottom:10px"></div>
       <div class="chart-wrap" id="${id}Wrap"><canvas id="${id}"></canvas></div>
       ${noteKey ? `<div class="zoom-hint" data-sv="${noteKey}"></div>` : ""}
@@ -495,6 +557,7 @@
             <div><div class="lbl" data-sv="flow"></div><div class="val" id="svFocusQ">–</div><div class="lbl" id="svFocusQnote"></div></div>
             <div><div class="lbl" data-sv="level"></div><div class="val" id="svFocusH">–</div></div>
             <div><div class="lbl" data-sv="trend"></div><div class="val" id="svFocusT">–</div></div>
+            <div><div class="lbl" data-sv="peak23"></div><div class="val sv-peak" id="svFocus23">–</div></div>
           </div>
         </div>
         <div class="sv-help" data-sv="mapHelp"></div>
@@ -516,6 +579,7 @@
           <span><svg width="90" height="16"><line x1="4" y1="8" x2="26" y2="8" stroke="#1d6fa5" stroke-width="${widthFor(20)}" stroke-linecap="round"/><line x1="36" y1="8" x2="84" y2="8" stroke="#1d6fa5" stroke-width="${widthFor(600)}" stroke-linecap="round"/></svg> 20 → 600 m³/s</span>
           <span><span data-sv="level"></span>: <span class="sv-grad"></span></span>
           <span><b style="color:#f87171">↑</b> <span data-sv="rising"></span> · <b style="color:#4ade80">↓</b> <span data-sv="falling"></span></span>
+          <span><svg width="64" height="18" style="vertical-align:middle"><circle cx="9" cy="9" r="6.5" fill="none" stroke="#facc15" stroke-width="3"/><circle cx="31" cy="9" r="6.5" fill="none" stroke="#fb923c" stroke-width="3"/><circle cx="53" cy="9" r="6.5" fill="none" stroke="#ef4444" stroke-width="3"/></svg> <span data-sv="warnLegend"></span></span>
           <span data-sv="estNote"></span>
         </div>
       </div>
@@ -535,6 +599,7 @@
     el.focusQnote = root.querySelector("#svFocusQnote");
     el.focusH = root.querySelector("#svFocusH");
     el.focusT = root.querySelector("#svFocusT");
+    el.focus23 = root.querySelector("#svFocus23");
     el.slider.oninput = () => { if (playing) togglePlay(); setIdx(+el.slider.value); };
     el.playBtn.onclick = togglePlay;
     root.querySelector("#svNow").onclick = () => { if (playing) togglePlay(); setIdx(hist.length - 1); };
@@ -543,9 +608,12 @@
       root.querySelectorAll("[data-speed]").forEach(x => x.classList.toggle("active", x === b));
       if (playing) { togglePlay(); togglePlay(); }
     });
-    root.querySelectorAll(".sv-zoom").forEach(b => b.onclick = () => {
+    root.querySelector("#svRef23").onclick = e => {
+      ref23 = !ref23; e.currentTarget.classList.toggle("active", ref23); renderCharts();
+    };
+    root.querySelectorAll(".sv-zoom[data-z]").forEach(b => b.onclick = () => {
       zoom = b.dataset.z;
-      root.querySelectorAll(".sv-zoom").forEach(x => x.classList.toggle("active", x === b));
+      root.querySelectorAll(".sv-zoom[data-z]").forEach(x => x.classList.toggle("active", x === b));
       viewEnd = hist.length;
       renderCharts();
     });
@@ -612,9 +680,76 @@
   applyTabText();
   if (location.hash === "#sava") showTab("sava");
 
+  // ---------- live high-water banner (shown on both tabs) ----------
+  const ALL_STATIONS = [...GAUGES.map(g => [g.k, g.id, g.name]), ...Object.entries(TRIBS).map(([k, tr]) => [k, tr.id, `${tr.name} (${tr.st})`])];
+  let live = null; // { key: q } latest live flows
+
+  async function loadLive() {
+    try {
+      const res = await fetch(`${ARSO_PROXY_URL}&t=${Date.now()}`);
+      if (!res.ok) return;
+      const doc = new DOMParser().parseFromString(await res.text(), "application/xml");
+      const bySifra = {};
+      doc.querySelectorAll("postaja").forEach(p => { bySifra["H" + p.getAttribute("sifra")] = p; });
+      const num = (p, tag) => parseXmlNum(p.querySelector(tag)?.textContent);
+      live = {};
+      for (const [key, id] of ALL_STATIONS) {
+        const p = bySifra[id];
+        if (!p) continue;
+        const th = [num(p, "prvi_vv_pretok"), num(p, "drugi_vv_pretok"), num(p, "tretji_vv_pretok")];
+        if (th.every(v => v != null)) THR[key] = th;
+        live[key] = num(p, "pretok");
+      }
+      // Medno reports no flow: use the same estimate as the map (Okroglo + Kokra + Sora)
+      if (live.medno == null && [live.okroglo, live.kokra, live.sora].every(v => v != null)) {
+        live.medno = live.okroglo + live.kokra + live.sora;
+        live.mednoEst = true;
+      }
+      renderWarn();
+      if (hist.length) setIdx(idx);
+    } catch (e) {
+      console.warn("ARSO live warnings failed:", e);
+    }
+  }
+
+  function renderWarn() {
+    const box = document.getElementById("svWarn");
+    if (!box || !live) return;
+    const L = t();
+    const hits = ALL_STATIONS.map(([key, , name], order) => ({ key, name, order, q: live[key], lvl: warnLevel(key, live[key]) }))
+      .filter(x => x.lvl > 0)
+      .sort((a, b) => b.lvl - a.lvl || a.order - b.order);
+    box.className = "sv-warn " + (hits.length ? "sv-warn-on" : "sv-warn-off");
+    if (!hits.length) { box.innerHTML = `<b>✓</b> <span></span>`; box.lastChild.textContent = L.warnNone; return; }
+    box.innerHTML = `<div class="sv-warn-head">⚠ <span></span></div><div class="sv-warn-list"></div><div class="sv-warn-note"></div>`;
+    box.querySelector(".sv-warn-head span").textContent = L.warnTitle(hits.length);
+    box.querySelector(".sv-warn-note").textContent = L.warnNote;
+    const list = box.querySelector(".sv-warn-list");
+    for (const h of hits) {
+      const chip = document.createElement("span");
+      chip.className = "sv-warn-chip" + (h.key === HI.node ? " sv-warn-hi" : "");
+      chip.style.borderColor = WARN_COLORS[h.lvl];
+      const est = h.key === "medno" && live.mednoEst ? `~` : "";
+      const name = h.key === HI.node && HI.label !== h.name ? `${HI.label} · ${h.name}` : h.name;
+      chip.innerHTML = `<b></b> <i></i> <span></span>`;
+      chip.children[0].textContent = name;
+      chip.children[1].textContent = L.thr(h.lvl);
+      chip.children[1].style.color = WARN_COLORS[h.lvl];
+      chip.children[2].textContent = `${est}${fmtQ(h.q)} m³/s (${L.thrOf} ${THR[h.key][h.lvl - 1].toLocaleString(L.locale)})`;
+      list.appendChild(chip);
+    }
+  }
+
+  const warnBox = document.createElement("div");
+  warnBox.id = "svWarn";
+  document.querySelector("nav.tabs").before(warnBox);
+  loadLive();
+  setInterval(loadLive, 5 * 60 * 1000);
+
   // called from setLang() in index.html
   window.savaRelang = () => {
     applyTabText();
+    renderWarn();
     if (hist.length) { buildMap(); buildSpark(); setIdx(idx); renderCharts(); }
   };
 })();
