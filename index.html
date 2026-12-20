@@ -13,9 +13,10 @@
       --text: #f8fafc;
       --muted: #94a3b8;
       --accent: #38bdf8;
+      --purple: #a78bfa;
+      --green: #22c55e;
       --warn: #f59e0b;
       --danger: #ef4444;
-      --ok: #22c55e;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -67,12 +68,8 @@
       font-size: 0.82rem;
       font-weight: 700;
       cursor: pointer;
-      transition: background 0.15s, color 0.15s;
     }
-    .lang-btn.active {
-      background: var(--accent);
-      color: #0f172a;
-    }
+    .lang-btn.active { background: var(--accent); color: #0f172a; }
     .grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
@@ -102,10 +99,47 @@
       align-items: center;
       margin-bottom: 12px;
       flex-wrap: wrap;
-      gap: 8px;
+      gap: 10px;
     }
     .chart-header h2 { font-size: 1.1rem; }
-    .chart-wrap { position: relative; height: 320px; width: 100%; }
+    .filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .filter-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: rgba(15, 23, 42, 0.6);
+      color: var(--muted);
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .filter-btn .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: currentColor;
+      opacity: 0.5;
+    }
+    .filter-btn.active {
+      color: var(--text);
+      border-color: currentColor;
+      background: rgba(56, 189, 248, 0.12);
+    }
+    .filter-btn.active .dot { opacity: 1; }
+    .filter-btn[data-station="okroglo"].active { color: var(--accent); background: rgba(56, 189, 248, 0.12); }
+    .filter-btn[data-station="suha"].active { color: var(--purple); background: rgba(167, 139, 250, 0.12); }
+    .filter-btn[data-station="sentjakob"].active { color: var(--green); background: rgba(34, 197, 94, 0.12); }
+    .filter-btn[data-toggle="ghosts"].active { color: var(--danger); background: rgba(239, 68, 68, 0.12); }
+    .chart-wrap { position: relative; height: 340px; width: 100%; }
     .ref-note {
       font-size: 0.84rem;
       color: var(--muted);
@@ -165,6 +199,20 @@
     <div class="chart-card">
       <div class="chart-header">
         <h2 id="t-hist-title">7-dnevni pretok (m³/s) v primerjavi s poplavami 4. 8. 2023</h2>
+        <div class="filter-bar">
+          <button class="filter-btn active" data-station="okroglo" onclick="toggleStation('okroglo')">
+            <span class="dot"></span><span>Okroglo</span>
+          </button>
+          <button class="filter-btn active" data-station="suha" onclick="toggleStation('suha')">
+            <span class="dot"></span><span>Suha (Sora)</span>
+          </button>
+          <button class="filter-btn active" data-station="sentjakob" onclick="toggleStation('sentjakob')">
+            <span class="dot"></span><span>Šentjakob</span>
+          </button>
+          <button class="filter-btn active" data-toggle="ghosts" onclick="toggleGhosts()">
+            <span class="dot"></span><span id="t-btn-ghosts">2023 vrhovi</span>
+          </button>
+        </div>
       </div>
       <div class="chart-wrap">
         <canvas id="historyChart"></canvas>
@@ -186,7 +234,18 @@
   </div>
 
   <script>
-    const REF_2023 = { okroglo: 743, medno_est: 1850, sora: 950 };
+    const REF_2023 = {
+      okroglo: 743,
+      suha: 950,
+      sentjakob: 1850
+    };
+
+    const filterState = {
+      okroglo: true,
+      suha: true,
+      sentjakob: true,
+      ghosts: true
+    };
 
     const I18N = {
       sl: {
@@ -206,14 +265,17 @@
         runAction: "Zaženite potek dela v zavihku Actions",
         level: "Vodostaj",
         histTitle: "7-dnevni pretok (m³/s) v primerjavi s poplavami 4. 8. 2023",
-        refNote: "<strong>Referenca poplav 4. avgust 2023:</strong> Skupni vrh pretoka v Mednem je dosegel ~<strong>1.850 m³/s</strong> (Okroglo: <strong>743 m³/s</strong>, Sora: ~<strong>950 m³/s</strong> + pritok Kokre). Črtkana rdeča črta označuje <strong>vrh na Okroglem leta 2023 (743 m³/s)</strong>; kliknite legendo za prikaz posameznih rek.",
+        btnGhosts: "2023 vrhovi",
+        refNote: "<strong>Referenca poplav 4. avgust 2023 (črtkane linije):</strong> Okroglo: <strong>743 m³/s</strong> · Sora (Suha): ~<strong>950 m³/s</strong> · Šentjakob / skupni vrh pri Mednem: ~<strong>1.850 m³/s</strong>. Uporabite gumbe zgoraj za filtriranje posameznih postaj in njihovih 2023 referenčnih vrhov.",
         fcTitle: "24-urna ocena pretoka v Mednem (m³/s)",
         fcMeta: "Ocenjeno iz gorvodnih pretokov + napovedi padavin Open-Meteo (Medvode/Škofja Loka)",
         footer: "Viri podatkov: samodejne postaje ARSO (Agencija RS za okolje) prek GitHub Actions in napoved padavin Open-Meteo.",
         dsOkroglo: "Sava @ Okroglo",
         dsSuha: "Sora @ Suha",
         dsSentjakob: "Sava @ Šentjakob",
-        dsRef: "Vrh Okroglo 2023 (743 m³/s)",
+        dsOkrogloGhost: "Okroglo 2023 (743 m³/s)",
+        dsSuhaGhost: "Suha 2023 (~950 m³/s)",
+        dsSentjakobGhost: "Šentjakob 2023 (~1.850 m³/s)",
         dsEstMedno: "Ocena pretoka Medno (m³/s)",
         dsRain: "Urne padavine (mm)",
         yFlow: "Pretok (m³/s)",
@@ -237,14 +299,17 @@
         runAction: "Run workflow in Actions tab",
         level: "Level",
         histTitle: "7-Day Discharge History (m³/s) vs. August 4, 2023 Flood Benchmarks",
-        refNote: "<strong>August 4, 2023 Flood Reference:</strong> Combined peak at Medno reached ~<strong>1,850 m³/s</strong> (Okroglo: <strong>743 m³/s</strong>, Sora: ~<strong>950 m³/s</strong>, plus Kokra inflow). Dashed red line marks the <strong>2023 Okroglo peak (743 m³/s)</strong>; click legend items to toggle rivers.",
+        btnGhosts: "2023 peaks",
+        refNote: "<strong>August 4, 2023 Flood Reference (dashed lines):</strong> Okroglo: <strong>743 m³/s</strong> · Sora (Suha): ~<strong>950 m³/s</strong> · Šentjakob / combined Medno peak: ~<strong>1,850 m³/s</strong>. Use the filter buttons above to toggle individual stations and their 2023 ghost lines.",
         fcTitle: "24-Hour Medno Flow Estimate (m³/s)",
         fcMeta: "Correlated from upstream discharge + Open-Meteo rainfall (Medvode/Škofja Loka)",
         footer: "Data sources: ARSO (Slovenian Environment Agency) automatic stations via GitHub Actions & Open-Meteo precipitation forecast.",
         dsOkroglo: "Sava @ Okroglo",
         dsSuha: "Sora @ Suha",
         dsSentjakob: "Sava @ Šentjakob",
-        dsRef: "2023 Okroglo Peak (743 m³/s)",
+        dsOkrogloGhost: "Okroglo 2023 (743 m³/s)",
+        dsSuhaGhost: "Suha 2023 (~950 m³/s)",
+        dsSentjakobGhost: "Šentjakob 2023 (~1,850 m³/s)",
         dsEstMedno: "Est. Medno Flow (m³/s)",
         dsRain: "Hourly Rain (mm)",
         yFlow: "Flow (m³/s)",
@@ -269,6 +334,7 @@
       document.getElementById("t-card-medno").textContent = t.cardMedno;
       document.getElementById("t-card-sentjakob").textContent = t.cardSentjakob;
       document.getElementById("t-hist-title").textContent = t.histTitle;
+      document.getElementById("t-btn-ghosts").textContent = t.btnGhosts;
       document.getElementById("t-ref-note").innerHTML = t.refNote;
       document.getElementById("t-fc-title").textContent = t.fcTitle;
       document.getElementById("t-fc-meta").textContent = t.fcMeta;
@@ -283,6 +349,18 @@
       localStorage.setItem("sava_lang", lang);
       applyText();
       renderAll();
+    }
+
+    function toggleStation(key) {
+      filterState[key] = !filterState[key];
+      document.querySelector(`.filter-btn[data-station="${key}"]`).classList.toggle("active", filterState[key]);
+      if (cachedHistory.length > 0) renderHistoryChart(cachedHistory);
+    }
+
+    function toggleGhosts() {
+      filterState.ghosts = !filterState.ghosts;
+      document.querySelector(`.filter-btn[data-toggle="ghosts"]`).classList.toggle("active", filterState.ghosts);
+      if (cachedHistory.length > 0) renderHistoryChart(cachedHistory);
     }
 
     function updateCard(id, st, fallbackText) {
@@ -332,27 +410,89 @@
         return d.toLocaleString(t.locale, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
       });
 
-      const okroglo = history.map(h => h.stations.okroglo?.flow_m3s ?? null);
-      const suha = history.map(h => h.stations.suha?.flow_m3s ?? null);
-      const sentjakob = history.map(h => h.stations.sentjakob?.flow_m3s ?? null);
-      const refLine = labels.map(() => REF_2023.okroglo);
+      const datasets = [];
+
+      if (filterState.okroglo) {
+        datasets.push({
+          label: t.dsOkroglo,
+          data: history.map(h => h.stations.okroglo?.flow_m3s ?? null),
+          borderColor: "#38bdf8",
+          backgroundColor: "#38bdf8",
+          borderWidth: 2,
+          pointRadius: 1.5,
+          tension: 0.2,
+          spanGaps: true
+        });
+        if (filterState.ghosts) {
+          datasets.push({
+            label: t.dsOkrogloGhost,
+            data: labels.map(() => REF_2023.okroglo),
+            borderColor: "rgba(56, 189, 248, 0.45)",
+            borderDash: [6, 6],
+            borderWidth: 2,
+            pointRadius: 0,
+            fill: false
+          });
+        }
+      }
+
+      if (filterState.suha) {
+        datasets.push({
+          label: t.dsSuha,
+          data: history.map(h => h.stations.suha?.flow_m3s ?? null),
+          borderColor: "#a78bfa",
+          backgroundColor: "#a78bfa",
+          borderWidth: 2,
+          pointRadius: 1.5,
+          tension: 0.2,
+          spanGaps: true
+        });
+        if (filterState.ghosts) {
+          datasets.push({
+            label: t.dsSuhaGhost,
+            data: labels.map(() => REF_2023.suha),
+            borderColor: "rgba(167, 139, 250, 0.45)",
+            borderDash: [6, 6],
+            borderWidth: 2,
+            pointRadius: 0,
+            fill: false
+          });
+        }
+      }
+
+      if (filterState.sentjakob) {
+        datasets.push({
+          label: t.dsSentjakob,
+          data: history.map(h => h.stations.sentjakob?.flow_m3s ?? null),
+          borderColor: "#22c55e",
+          backgroundColor: "#22c55e",
+          borderWidth: 2,
+          pointRadius: 1.5,
+          tension: 0.2,
+          spanGaps: true
+        });
+        if (filterState.ghosts) {
+          datasets.push({
+            label: t.dsSentjakobGhost,
+            data: labels.map(() => REF_2023.sentjakob),
+            borderColor: "rgba(34, 197, 94, 0.45)",
+            borderDash: [6, 6],
+            borderWidth: 2,
+            pointRadius: 0,
+            fill: false
+          });
+        }
+      }
 
       if (historyChartInst) historyChartInst.destroy();
       historyChartInst = new Chart(document.getElementById("historyChart"), {
         type: "line",
-        data: {
-          labels,
-          datasets: [
-            { label: t.dsOkroglo, data: okroglo, borderColor: "#38bdf8", tension: 0.25, spanGaps: true },
-            { label: t.dsSuha, data: suha, borderColor: "#a78bfa", tension: 0.25, spanGaps: true },
-            { label: t.dsSentjakob, data: sentjakob, borderColor: "#22c55e", tension: 0.25, spanGaps: true },
-            { label: t.dsRef, data: refLine, borderColor: "#ef4444", borderDash: [6, 6], pointRadius: 0, fill: false }
-          ]
-        },
+        data: { labels, datasets },
         options: {
           responsive: true,
           maintainAspectRatio: false,
-          plugins: { legend: { labels: { color: "#cbd5e1" } } },
+          interaction: { mode: "index", intersect: false },
+          plugins: { legend: { display: false } },
           scales: {
             x: { ticks: { color: "#94a3b8", maxTicksLimit: 10 }, grid: { color: "rgba(148,163,184,0.1)" } },
             y: { beginAtZero: true, title: { display: true, text: t.yFlow, color: "#94a3b8" }, ticks: { color: "#94a3b8" }, grid: { color: "rgba(148,163,184,0.1)" } }
@@ -410,36 +550,4 @@
               type: "bar",
               label: t.dsRain,
               data: rain,
-              backgroundColor: "rgba(167,139,250,0.45)",
-              yAxisID: "y1"
-            }
-          ]
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          plugins: { legend: { labels: { color: "#cbd5e1" } } },
-          scales: {
-            x: { ticks: { color: "#94a3b8" }, grid: { color: "rgba(148,163,184,0.1)" } },
-            y: { beginAtZero: true, position: "left", title: { display: true, text: t.yFlow, color: "#94a3b8" }, ticks: { color: "#94a3b8" }, grid: { color: "rgba(148,163,184,0.1)" } },
-            y1: { beginAtZero: true, position: "right", title: { display: true, text: t.yRain, color: "#a78bfa" }, ticks: { color: "#a78bfa" }, grid: { drawOnChartArea: false } }
-          }
-        }
-      });
-    }
-
-    async function loadDashboard() {
-      applyText();
-      try {
-        const res = await fetch(`data/history.json?t=${Date.now()}`);
-        if (res.ok) cachedHistory = await res.json();
-      } catch (e) {
-        console.warn("history.json not available yet:", e);
-      }
-      renderAll();
-    }
-
-    loadDashboard();
-  </script>
-</body>
-</html>
+              backgroundColor: "rgba(167,139,
